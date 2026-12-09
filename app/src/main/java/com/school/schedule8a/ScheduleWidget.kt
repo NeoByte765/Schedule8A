@@ -1,28 +1,14 @@
 package com.school.schedule8a
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
+import androidx.glance.*
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
+import androidx.glance.appwidget.*
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -42,65 +28,24 @@ class ScheduleWidgetReceiver : GlanceAppWidgetReceiver() {
             intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_TIME_CHANGED
         ) {
-            scheduleNextMinuteTick(context)
+            WidgetHelper.scheduleNextMinuteTick(context)
             MainScope().launch { ScheduleWidget().updateAll(context) }
         }
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        scheduleNextMinuteTick(context)
-    }
-
-    companion object {
-        fun scheduleNextMinuteTick(context: Context) {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, ScheduleWidgetReceiver::class.java).apply {
-                action = "com.school.schedule8a.ACTION_TICK"
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                context, 1001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val now = System.currentTimeMillis()
-            val nextMinute = (now / 60_000L + 1L) * 60_000L + 200L
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, nextMinute, pendingIntent)
-        }
+        WidgetHelper.scheduleNextMinuteTick(context)
     }
 }
 
 class ScheduleWidget : GlanceAppWidget() {
-
-    private fun createRingBitmap(progress: Float, ringColor: Int): Bitmap {
-        val size = 140
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val stroke = 12f
-        val pad = stroke / 2f + 4f
-        val rect = RectF(pad, pad, size - pad, size - pad)
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            color = android.graphics.Color.argb(65, 255, 255, 255)
-        }
-        val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            strokeCap = Paint.Cap.ROUND
-            color = ringColor
-        }
-        canvas.drawArc(rect, 0f, 360f, false, bgPaint)
-        canvas.drawArc(rect, -90f, 360f * progress.coerceIn(0.03f, 1f), false, fgPaint)
-        return bmp
-    }
-
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        ScheduleWidgetReceiver.scheduleNextMinuteTick(context)
-        val now = LocalDateTime.now()
-        val status = ScheduleRepository.getCurrentStatus(now)
+        WidgetHelper.scheduleNextMinuteTick(context)
+        val status = ScheduleRepository.getCurrentStatus(LocalDateTime.now())
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
         val bgBlack = ColorProvider(Color(0xFF050507))
-        val panelDark = ColorProvider(Color(0xFF131418))
         val badgeBg = ColorProvider(Color(0xFF23252C))
         val textWhite = ColorProvider(Color(0xFFFFFFFF))
         val textMuted = ColorProvider(Color(0xFF9CA3AF))
@@ -126,9 +71,8 @@ class ScheduleWidget : GlanceAppWidget() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Image(
-                                        provider = ImageProvider(createRingBitmap(status.progress, android.graphics.Color.parseColor("#4ADE80"))),
-                                        contentDescription = null,
-                                        modifier = GlanceModifier.size(48.dp)
+                                        provider = ImageProvider(WidgetHelper.createRingBitmap(status.progress, android.graphics.Color.parseColor("#4ADE80"))),
+                                        contentDescription = null, modifier = GlanceModifier.size(48.dp)
                                     )
                                     Text(ScheduleRepository.getSubjectEmoji(status.current.name), style = TextStyle(fontSize = 19.sp))
                                 }
@@ -145,7 +89,7 @@ class ScheduleWidget : GlanceAppWidget() {
                             Text("${status.minutesLeft} мин.", style = TextStyle(color = textWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold))
                             Text("до ${status.bell.end.format(timeFmt)}", style = TextStyle(color = textMuted, fontSize = 11.sp))
                             Spacer(GlanceModifier.height(6.dp))
-                            Row(horizontalAlignment = Alignment.Start) {
+                            Row {
                                 for (i in 0 until status.totalToday) {
                                     Box(modifier = GlanceModifier.size(7.dp).cornerRadius(4.dp).background(if (i <= status.currentIndex) dotDone else dotTodo)) {}
                                     if (i < status.totalToday - 1) Spacer(GlanceModifier.width(4.dp))
@@ -158,9 +102,8 @@ class ScheduleWidget : GlanceAppWidget() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Image(
-                                        provider = ImageProvider(createRingBitmap(status.progress, android.graphics.Color.parseColor("#38BDF8"))),
-                                        contentDescription = null,
-                                        modifier = GlanceModifier.size(48.dp)
+                                        provider = ImageProvider(WidgetHelper.createRingBitmap(status.progress, android.graphics.Color.parseColor("#38BDF8"))),
+                                        contentDescription = null, modifier = GlanceModifier.size(48.dp)
                                     )
                                     Text("☕", style = TextStyle(fontSize = 19.sp))
                                 }
@@ -183,17 +126,32 @@ class ScheduleWidget : GlanceAppWidget() {
                         }
                         is ScheduleStatus.BeforeSchool -> {
                             Text("СКОРО УРОКИ", style = TextStyle(color = accentCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold))
-if (nextTimeLabel.isNotEmpty()) {
-Spacer(GlanceModifier.height(3.dp))
-Text(nextTimeLabel, style = TextStyle(color = textMuted, fontSize = 10.sp))
-}
-} else {
-Text("🏠", style = TextStyle(fontSize = 24.sp))
-Spacer(GlanceModifier.height(4.dp))
-Text("Домой!", style = TextStyle(color = textWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold))
-}
-}
-}
-}
-}
+                            Spacer(GlanceModifier.height(8.dp))
+                            Text("Через ${status.minutesUntil} мин.", style = TextStyle(color = textWhite, fontSize = 19.sp, fontWeight = FontWeight.Bold))
+                            Text("Начало в ${status.nextBell.start.format(timeFmt)}", style = TextStyle(color = textMuted, fontSize = 11.sp))
+                            Spacer(GlanceModifier.height(8.dp))
+                            Row {
+                                repeat(status.totalToday) { idx ->
+                                    Box(modifier = GlanceModifier.size(7.dp).cornerRadius(4.dp).background(dotTodo)) {}
+                                    if (idx < status.totalToday - 1) Spacer(GlanceModifier.width(4.dp))
+                                }
+                            }
+                        }
+                        is ScheduleStatus.AfterSchool -> {
+                            Text("УРОКИ ВСЁ", style = TextStyle(color = accentGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                            Spacer(GlanceModifier.height(8.dp))
+                            Text("Свободен", style = TextStyle(color = textWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold))
+                            Text("Отдыхай до завтра", style = TextStyle(color = textMuted, fontSize = 11.sp))
+                        }
+                    }
+                }
+                when (status) {
+                    is ScheduleStatus.InClass -> WidgetHelper.NextLessonCard(status.next, status.nextBell?.start?.format(timeFmt) ?: "")
+                    is ScheduleStatus.Break -> WidgetHelper.NextLessonCard(status.next, status.nextBell.start.format(timeFmt))
+                    is ScheduleStatus.BeforeSchool -> WidgetHelper.NextLessonCard(status.next, status.nextBell.start.format(timeFmt))
+                    is ScheduleStatus.AfterSchool -> WidgetHelper.NextLessonCard(status.tomorrowFirst, status.tomorrowLabel)
+                }
+            }
+        }
     }
+}
