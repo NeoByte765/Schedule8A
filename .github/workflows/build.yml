@@ -11,9 +11,8 @@ jobs:
           java-version: '17'
       - name: Fix XML Namespace
         run: |
-          P1="http://schemas."
-          P2="https://android.com"
-          sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"${P1}${P2}\"|g" app/src/main/AndroidManifest.xml app/src/main/res/xml/schedule_widget_info.xml
+          NS=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk" | base64 -d)
+          sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"$NS\"|g" app/src/main/AndroidManifest.xml app/src/main/res/xml/schedule_widget_info.xml
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
       - uses: gradle/actions/setup-gradle@v4
