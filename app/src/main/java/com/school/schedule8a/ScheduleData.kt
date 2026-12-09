@@ -19,10 +19,37 @@ data class Bell(
 )
 
 sealed class ScheduleStatus {
-    data class InClass(val current: Lesson, val bell: Bell, val minutesLeft: Long, val next: Lesson?, val nextBell: Bell?) : ScheduleStatus()
-    data class Break(val minutesLeft: Long, val next: Lesson, val nextBell: Bell) : ScheduleStatus()
-    data class BeforeSchool(val next: Lesson, val nextBell: Bell, val minutesUntil: Long) : ScheduleStatus()
-    data class AfterSchool(val tomorrowFirst: Lesson?, val tomorrowLabel: String) : ScheduleStatus()
+    data class InClass(
+        val current: Lesson,
+        val bell: Bell,
+        val minutesLeft: Long,
+        val progress: Float,
+        val currentIndex: Int,
+        val totalToday: Int,
+        val next: Lesson?,
+        val nextBell: Bell?
+    ) : ScheduleStatus()
+
+    data class Break(
+        val minutesLeft: Long,
+        val progress: Float,
+        val passedCount: Int,
+        val totalToday: Int,
+        val next: Lesson,
+        val nextBell: Bell
+    ) : ScheduleStatus()
+
+    data class BeforeSchool(
+        val next: Lesson,
+        val nextBell: Bell,
+        val minutesUntil: Long,
+        val totalToday: Int
+    ) : ScheduleStatus()
+
+    data class AfterSchool(
+        val tomorrowFirst: Lesson?,
+        val tomorrowLabel: String
+    ) : ScheduleStatus()
 }
 
 object ScheduleRepository {
@@ -37,8 +64,6 @@ object ScheduleRepository {
         Bell(8, LocalTime.of(13, 50), LocalTime.of(14, 30))
     )
 
-    // Неделя от 7 декабря 2026 = "Музыка есть, Родной лит-ры нет" (parity = 0)
-    // Следующая неделя (от 14 дек) = "Родная лит-ра есть, Музыки нет" (parity = 1)
     fun isNativeLitWeek(date: LocalDate): Boolean {
         val anchorMonday = LocalDate.of(2026, 12, 7)
         val weeksBetween = ChronoUnit.WEEKS.between(anchorMonday, date)
@@ -98,6 +123,25 @@ object ScheduleRepository {
         }
     }
 
+    fun getSubjectEmoji(name: String): String = when {
+        name.contains("Химия", true) -> "🧪"
+        name.contains("Физика", true) -> "⚛️"
+        name.contains("Алгебра", true) || name.contains("ВИС", true) -> "📊"
+        name.contains("Геометрия", true) -> "📐"
+        name.contains("Биология", true) -> "🧬"
+        name.contains("История", true) -> "🏛️"
+        name.contains("Информатика", true) -> "💻"
+        name.contains("Физ-ра", true) -> "⚽"
+        name.contains("География", true) -> "🌍"
+        name.contains("Русский", true) || name.contains("Родной", true) -> "✍️"
+        name.contains("Литература", true) || name.contains("лит-ра", true) -> "📚"
+        name.contains("Ин. яз", true) -> "🌐"
+        name.contains("ОБЗР", true) -> "🛡️"
+        name.contains("Труд", true) -> "🛠️"
+        name.contains("Музыка", true) -> "🎵"
+        else -> "📘"
+    }
+
     fun getCurrentStatus(now: LocalDateTime = LocalDateTime.now()): ScheduleStatus {
         val today = now.toLocalDate()
         val time = now.toLocalTime()
@@ -108,7 +152,7 @@ object ScheduleRepository {
             val firstBell = bells.first { it.number == firstLesson.number }
             if (time.isBefore(firstBell.start)) {
                 val mins = ChronoUnit.MINUTES.between(time, firstBell.start) + 1
-                return ScheduleStatus.BeforeSchool(firstLesson, firstBell, mins)
+                return ScheduleStatus.BeforeSchool(firstLesson, firstBell, mins, lessons.size)
             }
 
             for (i in lessons.indices) {
@@ -118,13 +162,33 @@ object ScheduleRepository {
                 val nextBell = nextLesson?.let { nl -> bells.first { it.number == nl.number } }
 
                 if (!time.isBefore(bell.start) && time.isBefore(bell.end)) {
+                    val totalSecs = ChronoUnit.SECONDS.between(bell.start, bell.end).coerceAtLeast(1)
+                    val passedSecs = ChronoUnit.SECONDS.between(bell.start, time).coerceIn(0, totalSecs)
                     val minsLeft = ChronoUnit.MINUTES.between(time, bell.end) + 1
-                    return ScheduleStatus.InClass(lesson, bell, minsLeft, nextLesson, nextBell)
+                    return ScheduleStatus.InClass(
+                        current = lesson,
+                        bell = bell,
+                        minutesLeft = minsLeft,
+                        progress = passedSecs.toFloat() / totalSecs.toFloat(),
+                        currentIndex = i,
+                        totalToday = lessons.size,
+                        next = nextLesson,
+                        nextBell = nextBell
+                    )
                 }
 
                 if (nextLesson != null && nextBell != null && !time.isBefore(bell.end) && time.isBefore(nextBell.start)) {
+                    val totalSecs = ChronoUnit.SECONDS.between(bell.end, nextBell.start).coerceAtLeast(1)
+                    val passedSecs = ChronoUnit.SECONDS.between(bell.end, time).coerceIn(0, totalSecs)
                     val minsLeft = ChronoUnit.MINUTES.between(time, nextBell.start) + 1
-                    return ScheduleStatus.Break(minsLeft, nextLesson, nextBell)
+                    return ScheduleStatus.Break(
+                        minutesLeft = minsLeft,
+                        progress = passedSecs.toFloat() / totalSecs.toFloat(),
+                        passedCount = i + 1,
+                        totalToday = lessons.size,
+                        next = nextLesson,
+                        nextBell = nextBell
+                    )
                 }
             }
         }
